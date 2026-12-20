@@ -175,6 +175,13 @@ button{font-family:inherit;cursor:pointer}
   .drawer.on{transform:translateY(0)}
   .hint{display:none}
 }
+
+/* Person card backgrounds */
+.card.male > rect:first-child{fill:#e1effb}
+.card.female > rect:first-child{fill:#fbe5ed}
+.card.male:hover > rect:first-child{fill:#d3e7f8}
+.card.female:hover > rect:first-child{fill:#f7d7e4}
+.card.match > rect:first-child{fill:#fff6e2}
 </style>
 </head>
 <body>
@@ -601,6 +608,8 @@ function render(){
   const drawCard = (c, isSpouse)=>{
     const p = c.p;
     const cls = ['card'];
+    if(p.gender==='男') cls.push('male');
+    if(p.gender==='女') cls.push('female');
     if(isSpouse) cls.push('spouse');
     if(p.id===state.anchorId) cls.push('center');
     if(p.id===state.selected) cls.push('sel');
