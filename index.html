@@ -452,7 +452,7 @@ function isOpen(p){
 /* ================= 布局 ================= */
 function findRoot(){
   let cur = getPerson(state.anchorId), top = cur, up = 0;
-  while(up < state.depthL){
+  while(cur && up < state.depthL){
     const u = getUnion(cur.birthUnionId);
     if(!u) break;
     const ps = u.partnerIds.map(getPerson).filter(Boolean);
@@ -791,6 +791,53 @@ function renderDrawer(){
 }
 
 /* ================= 动作 ================= */
+// Collect descendants through birth unions, including every later generation.
+function collectBranch(personId){
+  const persons = new Set([personId]), unions = new Set();
+  const pending = [personId];
+  while(pending.length){
+    const id = pending.pop();
+    for(const u of db.unions){
+      if(!u.partnerIds.includes(id) || unions.has(u.id)) continue;
+      unions.add(u.id);
+      for(const child of db.persons){
+        if(child.birthUnionId === u.id && !persons.has(child.id)){
+          persons.add(child.id);
+          pending.push(child.id);
+        }
+      }
+    }
+  }
+  return {persons, unions};
+}
+let deletingBranch = false;
+async function deleteBranch(p){
+  if(!state.admin || deletingBranch || !getPerson(p.id)) return;
+  const branch = collectBranch(p.id);
+  if(!confirm('确定删除「'+p.name+'」及其所有后代？\n共删除 '+branch.persons.size+' 人、'
+      +branch.unions.size+' 个婚姻节点及相关连线。\n配偶本人会保留。此操作无法撤销，请先备份。')) return;
+  deletingBranch = true;
+  const before = JSON.stringify(db), oldAnchor = state.anchorId;
+  try{
+    db.persons = db.persons.filter(x=>!branch.persons.has(x.id));
+    db.unions = db.unions.filter(u=>!branch.unions.has(u.id));
+    db.persons.forEach(x=>{ if(branch.unions.has(x.birthUnionId)) x.birthUnionId=''; });
+    if(branch.persons.has(state.anchorId)){
+      state.anchorId = db.persons[0] ? db.persons[0].id : '';
+      db.settings.anchorPersonId = state.anchorId;
+    }
+    await save();
+    state.selected=null; state.highlight=null;
+    state.collapsed.clear(); state.expanded.clear();
+    render(); drawer.classList.remove('on');
+    if(state.anchorId) centerOn(state.anchorId);
+    toast('已删除 '+branch.persons.size+' 人及相关关系');
+  }catch(e){
+    db=JSON.parse(before); state.anchorId=oldAnchor;
+    render(); alert('删除失败，请刷新核对数据库状态：'+e.message);
+  }finally{ deletingBranch=false; }
+}
+
 function doAction(act, p){
   if(act==='edit'){
     openForm({
@@ -821,15 +868,7 @@ function doAction(act, p){
   }
 
   if(act==='delete'){
-    if(!confirm('确定删除「'+p.name+'」？\n此操作会从当前谱系移除人物，请先备份。')) return;
-    db.persons = db.persons.filter(x=>x.id!==p.id);
-    db.unions.forEach(u=>{ u.partnerIds = u.partnerIds.filter(x=>x!==p.id); });
-    db.unions = db.unions.filter(u=>u.partnerIds.length>0);
-    const unionIds = new Set(db.unions.map(u=>u.id));
-    db.persons.forEach(x=>{ if(x.birthUnionId && !unionIds.has(x.birthUnionId)) x.birthUnionId=''; });
-    if(state.anchorId===p.id) state.anchorId = db.persons[0] ? db.persons[0].id : '';
-    db.settings.anchorPersonId = state.anchorId;
-    save().catch(()=>{}); state.selected=null; render(); drawer.classList.remove('on');
+    deleteBranch(p);
     return;
   }
 
