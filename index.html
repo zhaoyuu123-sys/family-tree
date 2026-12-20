@@ -322,15 +322,50 @@ async function loadCloud(){
   }
   knownSubs = new Map(subs.map(s=>[s.id,s.status]));
 }
+function checkFamilySnapshot(snapshot){
+  const people = new Set(snapshot.persons.map(p=>p.id));
+  const unions = new Map(snapshot.unions.map(u=>[u.id,u]));
+  if(people.size!==snapshot.persons.length) throw new Error('存在重复人物编号');
+  if(unions.size!==snapshot.unions.length) throw new Error('存在重复婚姻编号');
+  for(const u of snapshot.unions){
+    const ids = u.partner_ids;
+    if(!Array.isArray(ids) || ids.length<1 || ids.length>2 || new Set(ids).size!==ids.length)
+      throw new Error('婚姻 '+u.id+' 的配偶列表异常');
+    for(const id of ids){
+      if(!people.has(id)) throw new Error('婚姻 '+u.id+' 引用了不存在的人物 '+id);
+    }
+  }
+  for(const p of snapshot.persons){
+    if(!p.birth_union_id) continue;
+    const u = unions.get(p.birth_union_id);
+    if(!u) throw new Error('人物 '+p.id+' 的出生节点 '+p.birth_union_id+' 不存在');
+    if(u.partner_ids.includes(p.id))
+      throw new Error('人物 '+p.name+'（'+p.id+'）同时出现在自己的出生节点 '+u.id+' 中');
+  }
+}
+let cloudSaveBlocked = false;
 function cloudSave(approvedId=null){
   const snapshot = snapshotForCloud();
   const task = saveQueue.then(async()=>{
+    if(cloudSaveBlocked){
+      const error = new Error('保存已暂停，请刷新页面后重试');
+      error.notified = true;
+      throw error;
+    }
+    checkFamilySnapshot(snapshot);
     version = checked(await client.rpc('save_genealogy',{
       data:snapshot, expected_version:version, approved_id:approvedId
     }));
   });
   saveQueue = task.catch(()=>{});
-  return task.catch(e=>{ alert('云端保存失败：'+e.message+'。请刷新页面重新加载后再编辑。'); throw e; });
+  return task.catch(e=>{
+    if(!cloudSaveBlocked){
+      cloudSaveBlocked = true;
+      alert('云端保存失败：'+e.message+'。本次保存未确认，请刷新页面后核对。');
+    }
+    e.notified = true;
+    throw e;
+  });
 }
 async function cloudSaveSubs(){
   for(const s of subs){
@@ -857,7 +892,7 @@ async function deleteBranch(p){
     toast('已删除 '+branch.persons.size+' 人及相关关系');
   }catch(e){
     db=JSON.parse(before); state.anchorId=oldAnchor;
-    render(); alert('删除失败，请刷新核对数据库状态：'+e.message);
+    render(); if(!e.notified) alert('删除失败，请刷新核对数据库状态：'+e.message);
   }finally{ deletingBranch=false; }
 }
 
@@ -1159,7 +1194,7 @@ async function approve(id){
     render(); openReview(); toast('已通过');
   }catch(e){
     db=JSON.parse(before);
-    alert('审核失败：'+e.message);
+    if(!e.notified) alert('审核失败：'+e.message);
   }finally{ reviewing=false; }
 }
 
