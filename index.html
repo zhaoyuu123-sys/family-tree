@@ -362,21 +362,35 @@ async function initCloud(){
   client = window.supabase.createClient(CONFIG.SUPABASE_URL,CONFIG.SUPABASE_ANON_KEY);
   await loadCloud();
   const initial = (await client.auth.getSession()).data.session?.user?.id || '';
+  cloudSignedIn = Boolean(initial);
   client.auth.onAuthStateChange((event, session)=>{
     if((session?.user?.id||'')!==initial) setTimeout(()=>location.reload(),0);
   });
 }
+let cloudSignedIn = false;
 async function cloudLogin(){
-  if((await client.auth.getSession()).data.session){
-    if(confirm('退出当前账号？')){ checked(await client.auth.signOut()); location.reload(); }
+  const session = checked(await client.auth.getSession()).session;
+  if(session){
+    if(confirm('退出当前账号？')){
+      checked(await client.auth.signOut());
+      location.reload();
+    }
     return;
   }
-  const email = prompt('输入管理员邮箱以接收登录链接');
-  if(!email) return;
-  try{
-    checked(await client.auth.signInWithOtp({email:email.trim(),options:{emailRedirectTo:location.origin+location.pathname}}));
-    alert('登录链接已发送，请检查邮箱。');
-  }catch(e){ alert('登录失败：'+e.message); }
+  openForm({
+    title:'管理员登录',
+    desc:'请输入已授权管理员的邮箱和密码。',
+    fields:[
+      {key:'email', label:'邮箱', type:'email', required:true},
+      {key:'password', label:'密码', type:'password', required:true}
+    ],
+    async onSubmit(v){
+      if(!v.email || !v.password){ alert('请填写邮箱和密码'); return false; }
+      const result = await client.auth.signInWithPassword({email:v.email, password:v.password});
+      if(result.error){ alert('登录失败：请检查邮箱和密码。'+result.error.message); return false; }
+      location.reload();
+    }
+  });
 }
 
 function save(approvedId=null){
@@ -1227,7 +1241,7 @@ function openForm(opts){
   maskEl.querySelector('.foot .primary').textContent = '确定';
   maskEl.querySelector('.foot .primary').onclick = async ()=>{
     const res = {};
-    body.querySelectorAll('[data-k]').forEach(el=>{ res[el.getAttribute('data-k')] = el.value.trim(); });
+    body.querySelectorAll('[data-k]').forEach(el=>{ res[el.getAttribute('data-k')] = el.type==='password' ? el.value : el.value.trim(); });
     const button = maskEl.querySelector('.foot .primary');
     if(button.disabled) return;
     button.disabled = true;
@@ -1317,7 +1331,7 @@ function renderActions(){
   }else{
     box.innerHTML = '<button class="btn" data-a="howto">怎么填</button>';
   }
-  if(cloudEnabled) box.insertAdjacentHTML('beforeend','<button class="btn" data-a="login">'+(state.admin?'退出登录':'管理员登录')+'</button>');
+  if(cloudEnabled) box.insertAdjacentHTML('beforeend','<button class="btn" data-a="login">'+(cloudSignedIn?'退出登录':'管理员登录')+'</button>');
   box.querySelectorAll('[data-a]').forEach(b=>{
     b.onclick = ()=>{
       const a = b.getAttribute('data-a');
