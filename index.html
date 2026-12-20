@@ -1053,6 +1053,14 @@ function switchParents(p){
 
 /* ================= 数据写入 ================= */
 function nextId(pre){
+  if(pre==='u'){
+    // Reserve numeric union IDs even when stored without leading zeroes.
+    const used = new Set(db.unions.map(u=>/^u(\d+)$/.exec(String(u.id)))
+      .filter(Boolean).map(m=>Number(m[1])));
+    let candidate = 1;
+    while(used.has(candidate)) candidate++;
+    return 'u' + String(candidate).padStart(3,'0');
+  }
   const list = pre==='p' ? db.persons : db.unions;
   let max = 0;
   const re = new RegExp('^'+pre+'(\\d+)$');
