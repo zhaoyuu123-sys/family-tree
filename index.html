@@ -220,8 +220,8 @@ button{font-family:inherit;cursor:pointer}
 /* ================= 配置 ================= */
 /* 填入后自动切换到云端模式；留空则用浏览器本地存储 */
 const CONFIG = {
-  SUPABASE_URL: 'https://krclmnolvwafnkphhehh.supabase.co',
-  SUPABASE_ANON_KEY: 'sb_publishable_07WhOFXKRvHoOFXrM_reog_z_oTCvZn'
+  SUPABASE_URL: '',
+  SUPABASE_ANON_KEY: ''
 };
 
 /* ================= 常量 ================= */
@@ -232,31 +232,31 @@ const PITCH=CARD_W*2+SP_GAP+COL_GAP;
 /* ================= 示例数据 ================= */
 const DEFAULT_DB = {
   version: 1,
-  title: '赵氏族谱',
+  title: '张氏族谱',
   persons: [
-    {id:'p004', name:'赵守义', gender:'男', birthYear:'1920', deathYear:'1998', birthPlace:'河北沧州', note:'以教书为业', birthUnionId:''},
+    {id:'p004', name:'张守义', gender:'男', birthYear:'1920', deathYear:'1998', birthPlace:'河北沧州', note:'以教书为业', birthUnionId:''},
     {id:'p005', name:'陈玉兰', gender:'女', birthYear:'1923', deathYear:'2005', birthPlace:'河北沧州', note:'', birthUnionId:''},
-    {id:'p006', name:'赵德明', gender:'男', birthYear:'1945', deathYear:'', birthPlace:'河北沧州', note:'长兄', birthUnionId:'u003'},
+    {id:'p006', name:'张德明', gender:'男', birthYear:'1945', deathYear:'', birthPlace:'河北沧州', note:'长兄', birthUnionId:'u003'},
     {id:'p008', name:'孙丽华', gender:'女', birthYear:'1947', deathYear:'', birthPlace:'', note:'', birthUnionId:''},
-    {id:'p016', name:'赵建伟', gender:'男', birthYear:'1970', deathYear:'', birthPlace:'', note:'堂兄', birthUnionId:'u004'},
-    {id:'p001', name:'赵德昌', gender:'男', birthYear:'1948', deathYear:'', birthPlace:'河北沧州', note:'', birthUnionId:'u003'},
+    {id:'p016', name:'张建伟', gender:'男', birthYear:'1970', deathYear:'', birthPlace:'', note:'堂兄', birthUnionId:'u004'},
+    {id:'p001', name:'张德昌', gender:'男', birthYear:'1948', deathYear:'', birthPlace:'河北沧州', note:'', birthUnionId:'u003'},
     {id:'p002', name:'王秀英', gender:'女', birthYear:'1950', deathYear:'', birthPlace:'河北保定', note:'', birthUnionId:''},
     {id:'p003', name:'李桂芳', gender:'女', birthYear:'1955', deathYear:'', birthPlace:'天津', note:'', birthUnionId:''},
-    {id:'p011', name:'赵建华', gender:'女', birthYear:'1972', deathYear:'', birthPlace:'', note:'', birthUnionId:'u001'},
+    {id:'p011', name:'张建华', gender:'女', birthYear:'1972', deathYear:'', birthPlace:'', note:'', birthUnionId:'u001'},
     {id:'p014', name:'周文斌', gender:'男', birthYear:'1970', deathYear:'', birthPlace:'', note:'', birthUnionId:''},
     {id:'p034', name:'周思远', gender:'男', birthYear:'1996', deathYear:'', birthPlace:'', note:'', birthUnionId:'u008'},
-    {id:'p010', name:'赵建国', gender:'男', birthYear:'1975', deathYear:'', birthPlace:'河北沧州', note:'', birthUnionId:'u001'},
+    {id:'p010', name:'张建国', gender:'男', birthYear:'1975', deathYear:'', birthPlace:'河北沧州', note:'', birthUnionId:'u001'},
     {id:'p022', name:'赵玲', gender:'女', birthYear:'1974', deathYear:'', birthPlace:'', note:'', birthUnionId:''},
     {id:'p020', name:'刘敏', gender:'女', birthYear:'1977', deathYear:'', birthPlace:'', note:'', birthUnionId:''},
-    {id:'p012', name:'赵建军', gender:'男', birthYear:'1978', deathYear:'', birthPlace:'', note:'', birthUnionId:'u001'},
+    {id:'p012', name:'张建军', gender:'男', birthYear:'1978', deathYear:'', birthPlace:'', note:'', birthUnionId:'u001'},
     {id:'p015', name:'吴晓红', gender:'女', birthYear:'1980', deathYear:'', birthPlace:'', note:'', birthUnionId:''},
-    {id:'p035', name:'赵梓涵', gender:'女', birthYear:'2008', deathYear:'', birthPlace:'', note:'', birthUnionId:'u009'},
-    {id:'p013', name:'赵建民', gender:'男', birthYear:'1982', deathYear:'', birthPlace:'天津', note:'', birthUnionId:'u002'},
-    {id:'p032', name:'赵涛', gender:'男', birthYear:'1998', deathYear:'', birthPlace:'', note:'', birthUnionId:'u005'},
-    {id:'p030', name:'赵浩', gender:'男', birthYear:'2001', deathYear:'', birthPlace:'', note:'', birthUnionId:'u006'},
+    {id:'p035', name:'张梓涵', gender:'女', birthYear:'2008', deathYear:'', birthPlace:'', note:'', birthUnionId:'u009'},
+    {id:'p013', name:'张建民', gender:'男', birthYear:'1982', deathYear:'', birthPlace:'天津', note:'', birthUnionId:'u002'},
+    {id:'p032', name:'张涛', gender:'男', birthYear:'1998', deathYear:'', birthPlace:'', note:'', birthUnionId:'u005'},
+    {id:'p030', name:'张浩', gender:'男', birthYear:'2001', deathYear:'', birthPlace:'', note:'', birthUnionId:'u006'},
     {id:'p033', name:'林小雨', gender:'女', birthYear:'2003', deathYear:'', birthPlace:'', note:'', birthUnionId:''},
-    {id:'p040', name:'赵一鸣', gender:'男', birthYear:'2024', deathYear:'', birthPlace:'', note:'', birthUnionId:'u007'},
-    {id:'p031', name:'赵悦', gender:'女', birthYear:'2005', deathYear:'', birthPlace:'', note:'', birthUnionId:'u006'}
+    {id:'p040', name:'张一鸣', gender:'男', birthYear:'2024', deathYear:'', birthPlace:'', note:'', birthUnionId:'u007'},
+    {id:'p031', name:'张悦', gender:'女', birthYear:'2005', deathYear:'', birthPlace:'', note:'', birthUnionId:'u006'}
   ],
   unions: [
     {id:'u003', partnerIds:['p004','p005'], order:1, status:'婚姻'},
@@ -497,9 +497,10 @@ function buildBlock(p, gen, seen){
   seen.delete(p.id);
 
   node.height = Math.max(CARD_H, node.items.length ? cur - GROUP_GAP : CARD_H);
-  let py = node.items.length
-    ? (node.items[0].cy + node.items[node.items.length-1].cy)/2
-    : CARD_H/2;
+  // Align the first known spouse with the person. Additional unions keep
+  // their own branches in chronological order.
+  const primary = node.items.find(it=>it.partner) || node.items[0];
+  let py = primary ? primary.cy : CARD_H/2;
 
   if(py < CARD_H/2){
     const shift = CARD_H/2 - py;
