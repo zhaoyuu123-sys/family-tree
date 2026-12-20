@@ -1,0 +1,1419 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>族谱 · 中心人物横向图</title>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Serif+SC:wght@400;600;700&family=Noto+Sans+SC:wght@300;400;500&display=swap">
+<script src="https://fastly.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<style>
+:root{
+  --paper:#f6f2e9; --card:#fffdf7; --ink:#2a2520; --ink2:#7b7164;
+  --line:#d6c9b0; --edge:#c3b49a; --accent:#9c2b25; --gold:#b08d3f;
+  --male:#3f6384; --female:#a0554e;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  font-family:"Noto Sans SC",system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  color:var(--ink); background:var(--paper); overflow:hidden;
+  background-image:
+    radial-gradient(circle at 18% 8%, rgba(176,141,63,.07), transparent 42%),
+    radial-gradient(circle at 88% 86%, rgba(156,43,37,.05), transparent 46%);
+}
+button{font-family:inherit;cursor:pointer}
+
+/* ---------- 顶栏 ---------- */
+.topbar{
+  position:fixed;top:0;left:0;right:0;height:62px;z-index:40;
+  display:flex;align-items:center;gap:18px;padding:0 18px;
+  background:rgba(250,247,240,.94); backdrop-filter:blur(8px);
+  border-bottom:1px solid #ded2bb;
+}
+.brand{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+.seal{
+  width:28px;height:28px;border-radius:2px;background:var(--accent);color:#fff8ef;
+  font-family:"Noto Serif SC",serif;font-size:17px;line-height:28px;text-align:center;
+  box-shadow:0 1px 0 rgba(0,0,0,.15)
+}
+.brand h1{
+  font-family:"Noto Serif SC",serif;font-size:17px;font-weight:600;letter-spacing:.14em;
+  margin:0;white-space:nowrap
+}
+.searchwrap{position:relative;flex:0 1 300px}
+.searchwrap input{
+  width:100%;height:34px;padding:0 12px 0 32px;border:1px solid var(--line);border-radius:17px;
+  background:#fffdf7;font-family:inherit;font-size:13px;color:var(--ink);outline:none;transition:.18s
+}
+.searchwrap input:focus{border-color:#bfa77e;box-shadow:0 0 0 3px rgba(176,141,63,.13)}
+.searchwrap .ico{position:absolute;left:12px;top:9px;opacity:.45;font-size:13px}
+.results{
+  position:absolute;top:40px;left:0;right:0;max-height:320px;overflow:auto;display:none;
+  background:#fffdf7;border:1px solid var(--line);border-radius:4px;box-shadow:0 10px 26px rgba(60,45,25,.14)
+}
+.results.on{display:block}
+.results div{padding:9px 12px;font-size:13px;cursor:pointer;display:flex;justify-content:space-between;gap:10px}
+.results div:hover{background:#f3ecdd}
+.results div span{color:var(--ink2);font-size:11px}
+.results .empty{color:var(--ink2);cursor:default}
+.actions{display:flex;gap:8px;margin-left:auto;flex:0 0 auto}
+.btn{
+  height:32px;padding:0 13px;border-radius:2px;border:1px solid var(--line);background:#fffdf7;
+  font-size:12.5px;color:#4a4033;transition:.16s;white-space:nowrap
+}
+.btn:hover{border-color:#bfa77e;background:#fbf6ea}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff8ef}
+.btn.primary:hover{background:#8b241f}
+.btn.small{height:27px;padding:0 10px;font-size:12px}
+.btn .n{
+  display:inline-block;min-width:16px;height:16px;line-height:16px;padding:0 4px;margin-left:5px;
+  border-radius:8px;background:var(--accent);color:#fff;font-size:10.5px;vertical-align:1px
+}
+.mode{
+  font-size:11px;color:#9b9081;border:1px solid #e2d7c1;border-radius:10px;
+  padding:2px 9px;white-space:nowrap;align-self:center
+}
+
+/* ---------- 画布 ---------- */
+#stage{position:fixed;top:62px;left:0;right:0;bottom:0}
+#canvas{width:100%;height:100%;display:block;cursor:grab}
+#canvas:active{cursor:grabbing}
+.card{cursor:pointer}
+.card rect{fill:var(--card);stroke:#d8ccb4;stroke-width:1.2;rx:2}
+.card:hover rect{stroke:#ab9571;fill:#fff}
+.card.center rect{stroke:var(--gold);stroke-width:2;filter:url(#soft)}
+.card.center .nm{fill:#5c451b}
+.card.sel rect{stroke:var(--accent);stroke-width:2}
+.card.match rect{fill:#fff6e2;stroke:#d8b877;stroke-width:1.8}
+.card .nm{font-family:"Noto Serif SC",serif;font-size:15px;font-weight:600;fill:#302a23}
+.card .sub{font-size:10.5px;fill:#94897a}
+.card .dot.m{fill:var(--male)}
+.card .dot.f{fill:var(--female)}
+.card.spouse rect{stroke-dasharray:none;fill:#fdfaf2}
+.crown{fill:var(--gold)}
+.badge{cursor:pointer}
+.badge circle{fill:#fffdf7;stroke:#c6b291;stroke-width:1}
+.badge text{font-size:10.5px;fill:#8a7a5c;text-anchor:middle;font-weight:500}
+.badge:hover circle{fill:#f6ecd6}
+.edge{fill:none;stroke:var(--edge);stroke-width:1.4;stroke-linejoin:round;stroke-linecap:round}
+.edge.main{stroke:#a08a63;stroke-width:1.8}
+.udot{fill:#fffdf7;stroke:#a89372;stroke-width:1.1}
+.hint{
+  position:absolute;left:18px;bottom:16px;font-size:11.5px;color:#9b9081;
+  background:rgba(255,253,247,.8);padding:5px 10px;border-radius:2px;border:1px solid #e4d9c3
+}
+.zoombar{
+  position:absolute;right:18px;bottom:16px;display:flex;gap:6px;
+  background:rgba(255,253,247,.9);padding:5px;border-radius:3px;border:1px solid #e4d9c3
+}
+.zoombar button{width:26px;height:26px;border:none;background:transparent;font-size:15px;color:#6b6154;border-radius:2px}
+.zoombar button:hover{background:#f1e8d6}
+
+/* ---------- 右侧详情 ---------- */
+.drawer{
+  position:absolute;top:14px;right:14px;bottom:14px;width:344px;z-index:30;
+  background:#fffdf7;border:1px solid #ded2bb;border-radius:4px;
+  box-shadow:0 14px 40px rgba(60,45,25,.16);overflow:auto;
+  transform:translateX(calc(100% + 20px));transition:transform .28s cubic-bezier(.4,0,.2,1)
+}
+.drawer.on{transform:translateX(0)}
+.drawer .head{padding:16px 18px 12px;border-bottom:1px solid #eee3cd;position:sticky;top:0;background:#fffdf7;z-index:2}
+.drawer .name{font-family:"Noto Serif SC",serif;font-size:20px;font-weight:600;display:flex;align-items:center;gap:8px}
+.drawer .meta{font-size:11.5px;color:var(--ink2);margin-top:5px}
+.drawer .close{position:absolute;right:12px;top:12px;border:none;background:none;font-size:17px;color:#a99d8b}
+.drawer .body{padding:14px 18px 20px}
+.row{display:flex;gap:10px;font-size:12.5px;padding:7px 0;border-bottom:1px dashed #eee4d0}
+.row b{flex:0 0 52px;font-weight:500;color:var(--ink2)}
+.row span{flex:1;color:#3a342c;word-break:break-all}
+.row span a{color:#7a5c2c;text-decoration:none;border-bottom:1px dotted #c3ab7d;cursor:pointer}
+.sec{margin-top:16px}
+.sec h4{font-size:11.5px;font-weight:500;color:var(--ink2);margin:0 0 8px;letter-spacing:.08em}
+.chipline{display:flex;flex-wrap:wrap;gap:6px}
+.chip{
+  font-size:12px;padding:4px 9px;border:1px solid #e0d3ba;border-radius:2px;background:#fbf6ea;cursor:pointer
+}
+.chip:hover{border-color:#c3ab7d;background:#f6ecd6}
+.btnrow{display:flex;flex-wrap:wrap;gap:7px;margin-top:16px}
+.note{font-size:11.5px;color:#9b9081;line-height:1.7;margin-top:14px}
+
+/* ---------- 弹窗 ---------- */
+.mask{
+  position:fixed;inset:0;background:rgba(42,32,20,.34);z-index:60;
+  display:none;align-items:center;justify-content:center;padding:18px
+}
+.mask.on{display:flex}
+.modal{
+  width:400px;max-height:84vh;overflow:auto;background:#fffdf7;border-radius:4px;
+  border:1px solid #ded2bb;box-shadow:0 24px 60px rgba(40,28,14,.3);padding:20px 22px
+}
+.modal h3{font-family:"Noto Serif SC",serif;font-size:16px;margin:0 0 4px;font-weight:600}
+.modal .desc{font-size:11.5px;color:var(--ink2);line-height:1.6;margin-bottom:14px}
+.modal label{display:block;font-size:12px;color:#5c5348;margin-bottom:11px}
+.modal label i{color:var(--accent);font-style:normal;margin-left:2px}
+.modal input,.modal select,.modal textarea{
+  width:100%;margin-top:5px;padding:8px 10px;border:1px solid var(--line);border-radius:2px;
+  background:#fff;font-family:inherit;font-size:13px;color:var(--ink);outline:none
+}
+.modal input:focus,.modal select:focus,.modal textarea:focus{border-color:#bfa77e;box-shadow:0 0 0 3px rgba(176,141,63,.12)}
+.foot{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+.tip{font-size:11.5px;color:#a0554e;margin-bottom:10px}
+
+/* 待审核列表 */
+.sub{padding:11px 0;border-bottom:1px dashed #eee4d0;font-size:12.5px}
+.sub .t{display:flex;justify-content:space-between;gap:8px}
+.sub .t b{font-weight:600;color:#3a342c}
+.sub .d{color:var(--ink2);font-size:11.5px;margin-top:4px;line-height:1.6}
+.sub .ops{display:flex;gap:6px;margin-top:7px}
+
+@media (max-width:760px){
+  .topbar{height:auto;flex-wrap:wrap;padding:9px 12px;gap:10px}
+  .brand h1{font-size:15px}
+  .searchwrap{flex:1 1 100%;order:3}
+  .actions{margin-left:0;order:2}
+  #stage{top:110px}
+  .drawer{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:56vh;transform:translateY(calc(100% + 20px))}
+  .drawer.on{transform:translateY(0)}
+  .hint{display:none}
+}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand"><div class="seal">谱</div><h1 id="siteTitle">族谱</h1></div>
+  <div class="searchwrap">
+    <span class="ico">⌕</span>
+    <input id="q" type="text" placeholder="搜索姓名，定位亲属" autocomplete="off">
+    <div class="results" id="results"></div>
+  </div>
+  <span class="mode" id="mode">本地模式</span>
+  <div class="actions" id="actions"></div>
+</div>
+<div id="stage">
+  <svg id="canvas"><g id="viewport"></g></svg>
+  <div class="hint">拖拽平移 · 滚轮缩放 · 点击卡片查看 · 点 +N 展开支系</div>
+  <div class="zoombar">
+    <button data-z="in" title="放大">＋</button>
+    <button data-z="out" title="缩小">－</button>
+    <button data-z="fit" title="适应窗口">⤢</button>
+    <button data-z="home" title="回到中心人物">◎</button>
+  </div>
+  <aside class="drawer" id="drawer"></aside>
+</div>
+
+<div class="mask" id="mask">
+  <div class="modal">
+    <h3></h3>
+    <div class="desc"></div>
+    <div class="fields"></div>
+    <div class="foot">
+      <button class="btn" id="mCancel">取消</button>
+      <button class="btn primary" id="mOk">确定</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+/* ================= 配置 ================= */
+/* 填入后自动切换到云端模式；留空则用浏览器本地存储 */
+const CONFIG = {
+  SUPABASE_URL: '',
+  SUPABASE_ANON_KEY: ''
+};
+
+/* ================= 常量 ================= */
+const DB_KEY='zupu_db_v1', SUB_KEY='zupu_subs_v1', SESS_KEY='zupu_admin_ok';
+const CARD_W=152, CARD_H=66, SP_GAP=48, COL_GAP=112, V_GAP=30, GROUP_GAP=46;
+const PITCH=CARD_W*2+SP_GAP+COL_GAP;
+
+/* ================= 示例数据 ================= */
+const DEFAULT_DB = {
+  version: 1,
+  title: '张氏族谱',
+  persons: [
+    {id:'p004', name:'张守义', gender:'男', birthYear:'1920', deathYear:'1998', birthPlace:'河北沧州', note:'以教书为业', birthUnionId:''},
+    {id:'p005', name:'陈玉兰', gender:'女', birthYear:'1923', deathYear:'2005', birthPlace:'河北沧州', note:'', birthUnionId:''},
+    {id:'p006', name:'张德明', gender:'男', birthYear:'1945', deathYear:'', birthPlace:'河北沧州', note:'长兄', birthUnionId:'u003'},
+    {id:'p008', name:'孙丽华', gender:'女', birthYear:'1947', deathYear:'', birthPlace:'', note:'', birthUnionId:''},
+    {id:'p016', name:'张建伟', gender:'男', birthYear:'1970', deathYear:'', birthPlace:'', note:'堂兄', birthUnionId:'u004'},
+    {id:'p001', name:'张德昌', gender:'男', birthYear:'1948', deathYear:'', birthPlace:'河北沧州', note:'', birthUnionId:'u003'},
+    {id:'p002', name:'王秀英', gender:'女', birthYear:'1950', deathYear:'', birthPlace:'河北保定', note:'', birthUnionId:''},
+    {id:'p003', name:'李桂芳', gender:'女', birthYear:'1955', deathYear:'', birthPlace:'天津', note:'', birthUnionId:''},
+    {id:'p011', name:'张建华', gender:'女', birthYear:'1972', deathYear:'', birthPlace:'', note:'', birthUnionId:'u001'},
+    {id:'p014', name:'周文斌', gender:'男', birthYear:'1970', deathYear:'', birthPlace:'', note:'', birthUnionId:''},
+    {id:'p034', name:'周思远', gender:'男', birthYear:'1996', deathYear:'', birthPlace:'', note:'', birthUnionId:'u008'},
+    {id:'p010', name:'张建国', gender:'男', birthYear:'1975', deathYear:'', birthPlace:'河北沧州', note:'', birthUnionId:'u001'},
+    {id:'p022', name:'赵玲', gender:'女', birthYear:'1974', deathYear:'', birthPlace:'', note:'', birthUnionId:''},
+    {id:'p020', name:'刘敏', gender:'女', birthYear:'1977', deathYear:'', birthPlace:'', note:'', birthUnionId:''},
+    {id:'p012', name:'张建军', gender:'男', birthYear:'1978', deathYear:'', birthPlace:'', note:'', birthUnionId:'u001'},
+    {id:'p015', name:'吴晓红', gender:'女', birthYear:'1980', deathYear:'', birthPlace:'', note:'', birthUnionId:''},
+    {id:'p035', name:'张梓涵', gender:'女', birthYear:'2008', deathYear:'', birthPlace:'', note:'', birthUnionId:'u009'},
+    {id:'p013', name:'张建民', gender:'男', birthYear:'1982', deathYear:'', birthPlace:'天津', note:'', birthUnionId:'u002'},
+    {id:'p032', name:'张涛', gender:'男', birthYear:'1998', deathYear:'', birthPlace:'', note:'', birthUnionId:'u005'},
+    {id:'p030', name:'张浩', gender:'男', birthYear:'2001', deathYear:'', birthPlace:'', note:'', birthUnionId:'u006'},
+    {id:'p033', name:'林小雨', gender:'女', birthYear:'2003', deathYear:'', birthPlace:'', note:'', birthUnionId:''},
+    {id:'p040', name:'张一鸣', gender:'男', birthYear:'2024', deathYear:'', birthPlace:'', note:'', birthUnionId:'u007'},
+    {id:'p031', name:'张悦', gender:'女', birthYear:'2005', deathYear:'', birthPlace:'', note:'', birthUnionId:'u006'}
+  ],
+  unions: [
+    {id:'u003', partnerIds:['p004','p005'], order:1, status:'婚姻'},
+    {id:'u004', partnerIds:['p006','p008'], order:1, status:'婚姻'},
+    {id:'u001', partnerIds:['p001','p002'], order:1, status:'婚姻'},
+    {id:'u002', partnerIds:['p001','p003'], order:2, status:'再婚'},
+    {id:'u005', partnerIds:['p010','p022'], order:1, status:'离异'},
+    {id:'u006', partnerIds:['p010','p020'], order:2, status:'婚姻'},
+    {id:'u008', partnerIds:['p011','p014'], order:1, status:'婚姻'},
+    {id:'u009', partnerIds:['p012','p015'], order:1, status:'婚姻'},
+    {id:'u007', partnerIds:['p030','p033'], order:1, status:'婚姻'}
+  ],
+  settings: { anchorPersonId:'p010', depthLeft:2, depthRight:3, adminKey:'zupu-admin' }
+};
+
+/* ================= 存储 ================= */
+function readJSON(k){ try{ return JSON.parse(localStorage.getItem(k)||'null'); }catch(e){ return null; } }
+function writeJSON(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){ console.warn('存储失败',e); } }
+
+let db = readJSON(DB_KEY) || JSON.parse(JSON.stringify(DEFAULT_DB));
+let subs = readJSON(SUB_KEY) || [];
+if(!db.persons) db = JSON.parse(JSON.stringify(DEFAULT_DB));
+if(!db.settings) db.settings = { anchorPersonId: db.persons[0] && db.persons[0].id, depthLeft:2, depthRight:3, adminKey:'zupu-admin' };
+
+/* Optional Supabase integration. Database permissions are enforced by RLS and RPC. */
+const cloudEnabled = Boolean(CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY);
+let client = null, version = null, saveQueue = Promise.resolve(), knownSubs = new Map();
+const fromPerson = p => ({
+  id:p.id, name:p.name, gender:p.gender, birthYear:p.birth_year||'', deathYear:p.death_year||'',
+  birthPlace:p.birth_place||'', note:p.note||'', birthUnionId:p.birth_union_id||'',
+  photoUrl:p.photo_url||'', isPublic:p.is_public !== false
+});
+const toPerson = p => ({
+  id:p.id, name:p.name, gender:p.gender||'', birth_year:p.birthYear||'', death_year:p.deathYear||'',
+  birth_place:p.birthPlace||'', note:p.note||'', birth_union_id:p.birthUnionId||null,
+  photo_url:p.photoUrl||'', is_public:p.isPublic !== false
+});
+const fromUnion = u => ({id:u.id, partnerIds:u.partner_ids, order:u.ord, status:u.status});
+const toUnion = u => ({id:u.id, partner_ids:u.partnerIds, ord:u.order||1, status:u.status||'婚姻'});
+const fromSub = s => ({
+  id:s.id, type:s.type, unionId:s.union_id, personId:s.person_id, context:s.context,
+  submitter:s.submitter, contact:s.contact, payload:s.payload, status:s.status, createdAt:s.created_at
+});
+function checked(result){ if(result.error) throw new Error(result.error.message); return result.data; }
+function snapshotForCloud(){
+  return {
+    persons:db.persons.map(toPerson), unions:db.unions.map(toUnion),
+    settings:{title:db.title, anchor_person_id:db.settings.anchorPersonId||null,
+      depth_left:state.depthL, depth_right:state.depthR}
+  };
+}
+async function loadCloud(){
+  const data = checked(await client.rpc('genealogy_snapshot'));
+  const s = data.settings;
+  version = s.updated_at;
+  db = {title:s.title, persons:data.persons.map(fromPerson), unions:data.unions.map(fromUnion),
+    settings:{anchorPersonId:s.anchor_person_id, depthLeft:s.depth_left, depthRight:s.depth_right}};
+  state.anchorId = db.settings.anchorPersonId;
+  state.depthL = s.depth_left; state.depthR = s.depth_right;
+  const session = checked(await client.auth.getSession()).session;
+  state.admin = !!session && checked(await client.rpc('is_admin')) === true;
+  subs = [];
+  if(state.admin){
+    const rows = checked(await client.from('submissions').select('*').order('created_at',{ascending:false}));
+    subs = rows.map(fromSub);
+  }
+  knownSubs = new Map(subs.map(s=>[s.id,s.status]));
+}
+function cloudSave(approvedId=null){
+  const snapshot = snapshotForCloud();
+  const task = saveQueue.then(async()=>{
+    version = checked(await client.rpc('save_genealogy',{
+      data:snapshot, expected_version:version, approved_id:approvedId
+    }));
+  });
+  saveQueue = task.catch(()=>{});
+  return task.catch(e=>{ alert('云端保存失败：'+e.message+'。请刷新页面重新加载后再编辑。'); throw e; });
+}
+async function cloudSaveSubs(){
+  for(const s of subs){
+    if(!knownSubs.has(s.id)){
+      const id = crypto.randomUUID();
+      checked(await client.from('submissions').insert({
+        id, type:s.type, union_id:s.unionId||null, person_id:s.personId||null,
+        context:s.context||'', submitter:s.submitter, contact:s.contact||'', payload:s.payload
+      }));
+      s.id = id; knownSubs.set(id,'pending');
+    } else if(knownSubs.get(s.id)!==s.status && s.status==='rejected'){
+      checked(await client.from('submissions').update({
+        status:'rejected', reviewed_at:new Date().toISOString(),
+        reviewed_by:(await client.auth.getUser()).data.user.id
+      }).eq('id',s.id).eq('status','pending'));
+      knownSubs.set(s.id,s.status);
+    }
+  }
+}
+async function initCloud(){
+  if(!window.supabase){
+    await new Promise((resolve,reject)=>{
+      const script = document.createElement('script');
+      script.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+      script.onload=resolve; script.onerror=()=>reject(new Error('无法加载 Supabase 客户端'));
+      document.head.appendChild(script);
+    });
+  }
+  client = window.supabase.createClient(CONFIG.SUPABASE_URL,CONFIG.SUPABASE_ANON_KEY);
+  await loadCloud();
+  const initial = (await client.auth.getSession()).data.session?.user?.id || '';
+  client.auth.onAuthStateChange((event, session)=>{
+    if((session?.user?.id||'')!==initial) setTimeout(()=>location.reload(),0);
+  });
+}
+async function cloudLogin(){
+  if((await client.auth.getSession()).data.session){
+    if(confirm('退出当前账号？')){ checked(await client.auth.signOut()); location.reload(); }
+    return;
+  }
+  const email = prompt('输入管理员邮箱以接收登录链接');
+  if(!email) return;
+  try{
+    checked(await client.auth.signInWithOtp({email:email.trim(),options:{emailRedirectTo:location.origin+location.pathname}}));
+    alert('登录链接已发送，请检查邮箱。');
+  }catch(e){ alert('登录失败：'+e.message); }
+}
+
+function save(approvedId=null){
+  if(cloudEnabled) return cloudSave(approvedId).catch(e=>{ console.error(e); throw e; });
+  writeJSON(DB_KEY, db); return Promise.resolve();
+}
+function saveSubs(){
+  if(cloudEnabled) return cloudSaveSubs();
+  writeJSON(SUB_KEY, subs); return Promise.resolve();
+}
+
+/* ================= 状态 ================= */
+const state = {
+  admin: false,
+  anchorId: db.settings.anchorPersonId,
+  depthL: db.settings.depthLeft || 2,
+  depthR: db.settings.depthRight || 3,
+  collapsed: new Set(),
+  expanded: new Set(),
+  defaultOpen: new Set(),
+  selected: null,
+  highlight: null,
+  cardIndex: new Map(),
+  scale: 1
+};
+
+/* ================= 基础查询 ================= */
+function getPerson(id){ return db.persons.find(p=>p.id===id) || null; }
+function getUnion(id){ return db.unions.find(u=>u.id===id) || null; }
+function unionsOf(pid){
+  return db.unions.filter(u=>u.partnerIds.indexOf(pid)>=0)
+    .sort((a,b)=>(a.order||0)-(b.order||0));
+}
+function otherPartner(u,pid){
+  const oid = u.partnerIds.filter(x=>x!==pid)[0];
+  return oid ? getPerson(oid) : null;
+}
+function childrenOfUnion(uid){
+  const arr = db.persons.filter(p=>p.birthUnionId===uid);
+  arr.sort((a,b)=>(parseInt(a.birthYear)||9999)-(parseInt(b.birthYear)||9999));
+  const ai = arr.findIndex(p=>p.id===state.anchorId);
+  if(ai>=0 && arr.length>2){
+    const mid = Math.floor((arr.length-1)/2);
+    if(ai!==mid){ const t=arr.splice(ai,1)[0]; arr.splice(mid,0,t); }
+  }
+  return arr;
+}
+function kidsCount(pid){
+  return unionsOf(pid).reduce((s,u)=>s+db.persons.filter(p=>p.birthUnionId===u.id).length,0);
+}
+function displayName(p){ return p ? p.name : '（未知）'; }
+
+/* ================= 展开规则 ================= */
+function computeDefaultOpen(){
+  const open = new Set();
+  let cur = getPerson(state.anchorId);
+  for(let i=0;i<state.depthL && cur;i++){
+    const u = getUnion(cur.birthUnionId);
+    if(!u) break;
+    const ps = u.partnerIds.map(getPerson).filter(Boolean);
+    if(!ps.length) break;
+    ps.forEach(p=>open.add(p.id));
+    cur = ps[0];
+  }
+  const walk = (pid,d)=>{
+    if(d>state.depthR) return;
+    const p = getPerson(pid); if(!p) return;
+    open.add(pid);
+    unionsOf(pid).forEach(u=>childrenOfUnion(u.id).forEach(c=>walk(c.id,d+1)));
+  };
+  walk(state.anchorId,0);
+  return open;
+}
+function isOpen(p){
+  if(state.collapsed.has(p.id)) return false;
+  if(state.expanded.has(p.id)) return true;
+  return state.defaultOpen.has(p.id);
+}
+
+/* ================= 布局 ================= */
+function findRoot(){
+  let cur = getPerson(state.anchorId), top = cur, up = 0;
+  while(up < state.depthL){
+    const u = getUnion(cur.birthUnionId);
+    if(!u) break;
+    const ps = u.partnerIds.map(getPerson).filter(Boolean);
+    if(!ps.length) break;
+    top = ps[0]; cur = top; up++;
+  }
+  return { p: top, up: up };
+}
+
+function buildBlock(p, gen, seen){
+  const node = { p:p, gen:gen, items:[], height:CARD_H, personY:CARD_H/2, dup:false };
+  if(seen.has(p.id)){ node.dup = true; return node; }
+  seen.add(p.id);
+
+  const open = isOpen(p);
+  const canDown = gen < state.depthR;
+
+  node.items = unionsOf(p.id).map(u=>{
+    const partner = otherPartner(u,p.id);
+    const kids = (open && canDown) ? childrenOfUnion(u.id).map(c=>buildBlock(c, gen+1, seen)) : [];
+    return { u:u, partner:partner, kids:kids, top:0, cy:0 };
+  });
+
+  let cur = 0;
+  node.items.forEach(it=>{
+    const h = it.kids.length
+      ? it.kids.reduce((s,k)=>s+k.height,0) + V_GAP*(it.kids.length-1)
+      : CARD_H;
+    it.top = cur; it.cy = cur + h/2; cur += h + GROUP_GAP;
+  });
+
+  seen.delete(p.id);
+
+  node.height = Math.max(CARD_H, node.items.length ? cur - GROUP_GAP : CARD_H);
+  let py = node.items.length
+    ? (node.items[0].cy + node.items[node.items.length-1].cy)/2
+    : CARD_H/2;
+
+  if(py < CARD_H/2){
+    const shift = CARD_H/2 - py;
+    node.items.forEach(it=>{ it.top += shift; it.cy += shift; });
+    node.height += shift; py += shift;
+  }
+  if(node.height < py + CARD_H/2) node.height = py + CARD_H/2;
+  node.personY = py;
+  return node;
+}
+
+function placeBlock(node, top, out){
+  const x = node.gen * PITCH;
+  const py = top + node.personY;
+  if(!node.dup){
+    out.cards.push({ p:node.p, x:x, y:py, main:true });
+  }
+  if(!node.items.length) return;
+
+  const ux = x + CARD_W + SP_GAP/2;
+  const ys = [py].concat(node.items.map(it=>top+it.cy));
+  out.edges.push({ d:'M'+n(ux)+','+n(Math.min.apply(null,ys))+' V'+n(Math.max.apply(null,ys)), main:true });
+  out.edges.push({ d:'M'+n(x+CARD_W)+','+n(py)+' H'+n(ux), main:true });
+
+  node.items.forEach(it=>{
+    const uy = top + it.cy;
+    out.unions.push({ u:it.u, x:ux, y:uy });
+    if(it.partner){
+      out.spouses.push({ p:it.partner, x:x+CARD_W+SP_GAP, y:uy });
+      out.edges.push({ d:'M'+n(ux)+','+n(uy)+' H'+n(x+CARD_W+SP_GAP), main:false });
+    }else{
+      out.edges.push({ d:'M'+n(ux)+','+n(uy)+' h12', main:false });
+    }
+
+    if(it.kids.length){
+      const laneY = uy + CARD_H/2 + 18;
+      const busX = (node.gen+1)*PITCH - 48;
+      let run = 0;
+      it.kids.forEach(k=>{
+        const kidTop = top + it.top + run;
+        placeBlock(k, kidTop, out);
+        const kx = k.gen * PITCH;
+        const ky = kidTop + k.personY;
+        out.edges.push({
+          d:'M'+n(ux)+','+n(uy)+' V'+n(laneY)+' H'+n(busX)+' V'+n(ky)+' H'+n(kx),
+          main:false
+        });
+        run += k.height + V_GAP;
+      });
+    }
+  });
+}
+
+function n(v){ return Math.round(v*10)/10; }
+
+function layout(){
+  state.defaultOpen = computeDefaultOpen();
+  const out = { cards:[], spouses:[], unions:[], edges:[] };
+  const root = findRoot();
+  if(!root.p) return out;
+  const seen = new Set();
+  const node = buildBlock(root.p, -root.up, seen);
+  placeBlock(node, 0, out);
+  return out;
+}
+
+/* ================= 绘制 ================= */
+const svgEl = document.getElementById('canvas');
+const svg = d3.select(svgEl);
+const vp = document.getElementById('viewport');
+const zoom = d3.zoom().scaleExtent([0.3, 2.6]).on('zoom', e=>{
+  vp.setAttribute('transform', e.transform);
+  state.scale = e.transform.k;
+});
+svg.call(zoom).on('dblclick.zoom', null);
+
+function esc(s){
+  return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function lifeText(p){
+  const a = p.birthYear || '', b = p.deathYear || '';
+  if(a && b) return a + '–' + b;
+  if(a) return a + '年生';
+  if(b) return '卒 ' + b;
+  return p.note ? p.note : '';
+}
+
+function render(){
+  const out = layout();
+  state.cardIndex = new Map();
+  out.cards.forEach(c=>state.cardIndex.set(c.p.id, c));
+  out.spouses.forEach(c=>{ if(!state.cardIndex.has(c.p.id)) state.cardIndex.set(c.p.id, c); });
+
+  let html = '';
+  html += '<defs><filter id="soft" x="-30%" y="-30%" width="160%" height="160%">'
+       +  '<feDropShadow dx="0" dy="1" stdDeviation="2.4" flood-color="#b08d3f" flood-opacity="0.35"/></filter></defs>';
+
+  out.edges.forEach(e=>{
+    html += '<path class="edge'+(e.main?' main':'')+'" d="'+e.d+'"/>';
+  });
+
+  out.unions.forEach(u=>{
+    html += '<rect class="udot" x="'+n(u.x-4.5)+'" y="'+n(u.y-4.5)+'" width="9" height="9" transform="rotate(45 '+n(u.x)+' '+n(u.y)+')"><title>'+esc(unionLabel(u.u))+'</title></rect>';
+  });
+
+  const drawCard = (c, isSpouse)=>{
+    const p = c.p;
+    const cls = ['card'];
+    if(isSpouse) cls.push('spouse');
+    if(p.id===state.anchorId) cls.push('center');
+    if(p.id===state.selected) cls.push('sel');
+    if(p.id===state.highlight) cls.push('match');
+    const kc = isSpouse ? 0 : kidsCount(p.id);
+    const openNow = isOpen(p);
+    let badge = '';
+    if(kc>0){
+      badge = '<g class="badge" data-toggle="'+p.id+'">'
+        + '<circle cx="'+(CARD_W-15)+'" cy="'+(CARD_H/2)+'" r="10"/>'
+        + '<text x="'+(CARD_W-15)+'" y="'+(CARD_H/2+3.6)+'">'+(openNow?'−':'+'+kc)+'</text></g>';
+    }
+    let crown = '';
+    if(p.id===state.anchorId){
+      crown = '<rect class="crown" x="'+(CARD_W-1.5)+'" y="-1.5" width="3" height="'+(CARD_H+3)+'"/>';
+    }
+    return '<g class="'+cls.join(' ')+'" data-id="'+p.id+'" transform="translate('+n(c.x)+','+n(c.y-CARD_H/2)+')">'
+      + '<rect width="'+CARD_W+'" height="'+CARD_H+'"/>'
+      + crown
+      + '<circle class="dot '+(p.gender==='女'?'f':'m')+'" cx="15" cy="'+(CARD_H/2)+'" r="3.2"/>'
+      + '<text class="nm" x="25" y="29">'+esc(p.name||'（未命名）')+'</text>'
+      + '<text class="sub" x="25" y="49">'+esc(lifeText(p))+'</text>'
+      + badge
+      + '<title>'+esc(displayName(p))+'</title>'
+      + '</g>';
+  };
+
+  out.cards.forEach(c=>{ html += drawCard(c,false); });
+  out.spouses.forEach(c=>{ html += drawCard(c,true); });
+
+  vp.innerHTML = html;
+
+  vp.querySelectorAll('[data-toggle]').forEach(el=>{
+    el.addEventListener('click', ev=>{
+      ev.stopPropagation();
+      const id = el.getAttribute('data-toggle');
+      if(isOpen(getPerson(id))) { state.expanded.delete(id); state.collapsed.add(id); }
+      else { state.collapsed.delete(id); state.expanded.add(id); }
+      render();
+    });
+  });
+
+  vp.querySelectorAll('[data-id]').forEach(el=>{
+    el.addEventListener('click', ev=>{
+      ev.stopPropagation();
+      select(el.getAttribute('data-id'));
+    });
+  });
+}
+
+function unionLabel(u){
+  const names = u.partnerIds.map(id=>displayName(getPerson(id))).join(' × ');
+  return names + (u.status ? ' · '+u.status : '');
+}
+
+/* ================= 视图控制 ================= */
+function centerOn(id, dur, kOverride, yRatio){
+  const c = state.cardIndex.get(id);
+  if(!c) return;
+  const r = svgEl.getBoundingClientRect();
+  const k = kOverride || state.scale || 1;
+  const ry = (yRatio==null ? 0.5 : yRatio);
+  const t = d3.zoomIdentity
+    .translate(r.width/2 - k*(c.x + CARD_W/2), r.height*ry - k*c.y)
+    .scale(k);
+  svg.transition().duration(dur==null?420:dur).call(zoom.transform, t);
+}
+
+function fitAll(dur){
+  const pts = [];
+  state.cardIndex.forEach(c=>{ pts.push([c.x, c.y-CARD_H/2], [c.x+CARD_W, c.y+CARD_H/2]); });
+  if(!pts.length) return;
+  const xs = pts.map(p=>p[0]), ys = pts.map(p=>p[1]);
+  const minX = Math.min.apply(null,xs), maxX = Math.max.apply(null,xs);
+  const minY = Math.min.apply(null,ys), maxY = Math.max.apply(null,ys);
+  const r = svgEl.getBoundingClientRect();
+  const k = Math.max(0.3, Math.min(1.15, Math.min((r.width-140)/(maxX-minX||1), (r.height-140)/(maxY-minY||1))));
+  const cx = (minX+maxX)/2, cy = (minY+maxY)/2;
+  const t = d3.zoomIdentity.translate(r.width/2 - k*cx, r.height/2 - k*cy).scale(k);
+  svg.transition().duration(dur==null?420:dur).call(zoom.transform, t);
+}
+
+function zoomBy(f){
+  svg.transition().duration(200).call(zoom.scaleBy, f);
+}
+
+/* ================= 详情抽屉 ================= */
+const drawer = document.getElementById('drawer');
+
+function select(id){
+  state.selected = id;
+  state.highlight = null;
+  render();
+  renderDrawer();
+  // 手机端抽屉从底部升起，把当前人物让到上方可见区
+  if(window.innerWidth <= 760) setTimeout(()=>centerOn(id, 320, null, 0.26), 20);
+}
+
+function parentsOf(p){
+  const u = getUnion(p.birthUnionId);
+  if(!u) return [];
+  return u.partnerIds.map(getPerson).filter(Boolean);
+}
+
+function renderDrawer(){
+  const p = getPerson(state.selected);
+  if(!p){ drawer.classList.remove('on'); drawer.innerHTML=''; return; }
+  const ps = parentsOf(p);
+  const us = unionsOf(p.id);
+  const myKids = us.map(u=>({ u:u, kids:childrenOfUnion(u.id) })).filter(g=>g.kids.length);
+
+  let h = '<div class="head">'
+    + '<button class="close" id="dClose">×</button>'
+    + '<div class="name">'+esc(p.name||'（未命名）')
+    + '<span style="font-size:11px;font-weight:400;color:#9b9081;letter-spacing:.1em">'
+    + esc(p.gender||'')+'</span></div>'
+    + '<div class="meta">'
+    + (p.id===state.anchorId ? '本谱中心人物 · ' : '')
+    + esc(lifeText(p)||'生卒未录')+'</div></div><div class="body">';
+
+  if(p.birthPlace) h += '<div class="row"><b>籍贯</b><span>'+esc(p.birthPlace)+'</span></div>';
+  if(p.note) h += '<div class="row"><b>备注</b><span>'+esc(p.note)+'</span></div>';
+
+  h += '<div class="row"><b>父母</b><span>'
+     + (ps.length ? ps.map(x=>'<a data-go="'+x.id+'">'+esc(displayName(x))+'</a>').join('、') : '<i style="color:#b3a894;font-style:normal">未录入</i>')
+     + '</span></div>';
+
+  h += '<div class="row"><b>婚姻</b><span>'
+     + (us.length ? us.map(u=>{
+          const o = otherPartner(u,p.id);
+          return (o ? esc(o.name) : '（无配偶记录）') + (u.status?' <i style="color:#a8987c;font-style:normal">'+esc(u.status)+'</i>':'');
+        }).join('<br>') : '<i style="color:#b3a894;font-style:normal">无记录</i>')
+     + '</span></div>';
+
+  if(myKids.length){
+    h += '<div class="sec"><h4>子女（按婚姻分组）</h4>';
+    myKids.forEach(g=>{
+      const o = otherPartner(g.u, p.id);
+      h += '<div style="font-size:11px;color:#9b9081;margin:6px 0 5px">与 '+esc(o?o.name:'（未录配偶）')
+         + ' 的婚姻'+(g.u.status?' · '+esc(g.u.status):'')+'</div><div class="chipline">';
+      g.kids.forEach(k=>{ h += '<span class="chip" data-go="'+k.id+'">'+esc(k.name)+'</span>'; });
+      h += '</div>';
+    });
+    h += '</div>';
+  }
+
+  /* 操作区 */
+  h += '<div class="btnrow">';
+  if(state.admin){
+    h += '<button class="btn small" data-act="edit">编辑资料</button>';
+    if(p.id!==state.anchorId) h += '<button class="btn small" data-act="anchor">设为中心人物</button>';
+    h += '<button class="btn small" data-act="add-spouse">新增配偶</button>';
+    if(us.length) h += '<button class="btn small" data-act="pick-child">新增子女</button>';
+    if(!p.birthUnionId) h += '<button class="btn small" data-act="add-parents">补全父母</button>';
+    h += '<button class="btn small" data-act="delete" style="color:#9c2b25">删除</button>';
+  }else{
+    h += '<button class="btn small primary" data-act="add-spouse">新增配偶 / 婚姻</button>';
+    if(us.length) h += '<button class="btn small primary" data-act="pick-child">新增子女</button>';
+    if(!p.birthUnionId) h += '<button class="btn small primary" data-act="add-parents">补全父母</button>';
+    h += '<button class="btn small" data-act="feedback">资料有误？</button>';
+  }
+  h += '</div>';
+
+  if(!state.admin){
+    h += '<div class="note">你提交的信息会先进入<b>待审核</b>，由族谱管理员核对后再并入正式谱系。<br>'
+       + '当前是本地存储版：提交内容暂存在本机浏览器，导出 JSON 交给管理员即可；接入 Supabase 后自动进入线上待审核队列。<br>'
+       + '如需删除人物或更换中心人物，请联系管理员。</div>';
+  }else{
+    h += '<div class="note">管理模式下可直接修改，也会同步到本机存储。修改完记得导出 JSON 备份。</div>';
+  }
+
+  h += '</div>';
+  drawer.innerHTML = h;
+  drawer.classList.add('on');
+
+  drawer.querySelector('#dClose').addEventListener('click', ()=>{
+    state.selected=null; render(); drawer.classList.remove('on');
+  });
+  drawer.querySelectorAll('[data-go]').forEach(a=>{
+    a.addEventListener('click', ()=>{
+      const id = a.getAttribute('data-go');
+      select(id); centerOn(id);
+    });
+  });
+  drawer.querySelectorAll('[data-act]').forEach(b=>{
+    b.addEventListener('click', ()=> doAction(b.getAttribute('data-act'), p));
+  });
+}
+
+/* ================= 动作 ================= */
+function doAction(act, p){
+  if(act==='edit'){
+    openForm({
+      title:'编辑资料', desc:'修改后立即生效。',
+      fields:[
+        {key:'name', label:'姓名', value:p.name, required:true},
+        {key:'gender', label:'性别', type:'select', value:p.gender||'男', options:[{v:'男',t:'男'},{v:'女',t:'女'}]},
+        {key:'birthYear', label:'出生年', value:p.birthYear, ph:'如 1975'},
+        {key:'deathYear', label:'卒年', value:p.deathYear, ph:'在世留空'},
+        {key:'birthPlace', label:'籍贯', value:p.birthPlace},
+        {key:'note', label:'备注', type:'textarea', value:p.note}
+      ],
+      async onSubmit(v){
+        if(!v.name){ alert('请填写姓名'); return false; }
+        Object.assign(p, { name:v.name, gender:v.gender, birthYear:v.birthYear, deathYear:v.deathYear, birthPlace:v.birthPlace, note:v.note });
+        save().catch(()=>{}); render(); renderDrawer();
+      }
+    });
+    return;
+  }
+
+  if(act==='anchor'){
+    state.anchorId = p.id;
+    db.settings.anchorPersonId = p.id;
+    state.collapsed.clear(); state.expanded.clear();
+    save().catch(()=>{}); render(); renderDrawer(); centerOn(p.id);
+    return;
+  }
+
+  if(act==='delete'){
+    if(!confirm('确定删除「'+p.name+'」？\n此操作会从当前谱系移除人物，请先备份。')) return;
+    db.persons = db.persons.filter(x=>x.id!==p.id);
+    db.unions.forEach(u=>{ u.partnerIds = u.partnerIds.filter(x=>x!==p.id); });
+    db.unions = db.unions.filter(u=>u.partnerIds.length>0);
+    const unionIds = new Set(db.unions.map(u=>u.id));
+    db.persons.forEach(x=>{ if(x.birthUnionId && !unionIds.has(x.birthUnionId)) x.birthUnionId=''; });
+    if(state.anchorId===p.id) state.anchorId = db.persons[0] ? db.persons[0].id : '';
+    db.settings.anchorPersonId = state.anchorId;
+    save().catch(()=>{}); state.selected=null; render(); drawer.classList.remove('on');
+    return;
+  }
+
+  if(act==='add-spouse'){ switchSpouse(p); return; }
+  if(act==='pick-child'){ pickUnion(p); return; }
+  if(act==='add-parents'){ switchParents(p); return; }
+  if(act==='feedback'){
+    openForm({
+      title:'提交资料修正', desc:'说明这一条哪里不对，管理员核对后修改。',
+      fields:[
+        {key:'submitter', label:'你的姓名', required:true},
+        {key:'content', label:'需要修正的内容', type:'textarea', required:true}
+      ],
+      async onSubmit(v){
+        subs.push({ id:'s'+Date.now(), type:'note', personId:p.id, personName:p.name,
+          submitter:v.submitter, payload:{content:v.content}, status:'pending',
+          createdAt:new Date().toISOString() });
+        try { await saveSubs(); } catch(e) {
+          subs = subs.filter(x=>knownSubs.has(x.id) || x.status!=='pending');
+          alert('提交失败：'+e.message); return false;
+        }
+        closeForm(); toast('已提交，等待管理员核对');
+      }
+    });
+  }
+}
+
+function pickUnion(p){
+  const us = unionsOf(p.id);
+  if(us.length===1){ switchChild(p, us[0].id); return; }
+  let html = '<div class="desc">选择这段婚姻，新人会挂在该婚姻分支下。</div>';
+  us.forEach(u=>{
+    const o = otherPartner(u,p.id);
+    const cnt = db.persons.filter(x=>x.birthUnionId===u.id).length;
+    html += '<label style="border:1px solid #e0d3ba;padding:9px 11px;border-radius:2px;cursor:pointer">'
+      + '<input type="radio" name="un" value="'+u.id+'" style="width:auto;margin:0 7px 0 0;vertical-align:-1px">'
+      + esc(o?o.name:'（未录配偶）')+' · '+(u.status||'婚姻')
+      + '<span style="color:#9b9081;font-size:11px;margin-left:6px">已有 '+cnt+' 名子女</span></label>';
+  });
+  const mask = document.getElementById('mask');
+  mask.querySelector('h3').textContent = '新增子女 — '+p.name;
+  mask.querySelector('.desc').innerHTML = html;
+  mask.querySelector('.desc').style.color = '';
+  mask.querySelector('.fields').innerHTML = '';
+  mask.querySelector('.foot .primary').textContent = '下一步';
+  mask.classList.add('on');
+  mask.querySelector('.foot .primary').onclick = ()=>{
+    const r = mask.querySelector('input[name=un]:checked');
+    if(!r){ alert('请选择一段婚姻'); return; }
+    closeForm();
+    switchChild(p, r.value);
+  };
+  mask.querySelector('#mCancel').onclick = closeForm;
+}
+
+function switchChild(p, unionId){
+  const u = getUnion(unionId);
+  const o = otherPartner(u, p.id);
+  const fields = [
+    {key:'name', label:'姓名', required:true},
+    {key:'gender', label:'性别', type:'select', value:'男', options:[{v:'男',t:'男'},{v:'女',t:'女'}]},
+    {key:'birthYear', label:'出生年', ph:'如 2010'},
+    {key:'note', label:'备注', type:'textarea'}
+  ];
+  if(!state.admin) fields.push({key:'submitter', label:'你的姓名（便于核对）', required:true});
+
+  openForm({
+    title:'新增子女',
+    desc:'挂到「'+esc(p.name)+' × '+esc(o?o.name:'（未录配偶）')+'」这段婚姻下。',
+    fields:fields,
+    async onSubmit(v){
+      if(!v.name){ alert('请填写姓名'); return false; }
+      const payload = { name:v.name, gender:v.gender, birthYear:v.birthYear, note:v.note };
+      if(state.admin){
+        makeChild(unionId, payload); save().catch(()=>{}); closeForm();
+        render(); renderDrawer(); toast('已添加：'+v.name);
+      }else{
+        if(!v.submitter){ alert('请填写你的姓名'); return false; }
+        subs.push({ id:'s'+Date.now(), type:'child', unionId:unionId,
+          context: p.name+' × '+(o?o.name:'（未录配偶）'),
+          submitter:v.submitter, payload:payload, status:'pending',
+          createdAt:new Date().toISOString() });
+        try { await saveSubs(); } catch(e) {
+          subs = subs.filter(x=>knownSubs.has(x.id) || x.status!=='pending');
+          alert('提交失败：'+e.message); return false;
+        }
+        closeForm(); toast('已提交，等待管理员审核');
+      }
+    }
+  });
+}
+
+function switchSpouse(p){
+  const fields = [
+    {key:'name', label:'配偶姓名', required:true},
+    {key:'gender', label:'性别', type:'select', value:(p.gender==='女'?'男':'女'), options:[{v:'男',t:'男'},{v:'女',t:'女'}]},
+    {key:'birthYear', label:'出生年'},
+    {key:'status', label:'关系状态', type:'select', value:'婚姻', options:[{v:'婚姻',t:'婚姻'},{v:'再婚',t:'再婚'},{v:'离异',t:'离异'},{v:'丧偶',t:'丧偶'}]},
+    {key:'note', label:'备注', type:'textarea'}
+  ];
+  if(!state.admin) fields.push({key:'submitter', label:'你的姓名（便于核对）', required:true});
+
+  openForm({
+    title:'新增配偶 / 婚姻',
+    desc:'会为「'+esc(p.name)+'」增加一条独立的婚姻分支，原有婚姻不受影响。',
+    fields:fields,
+    async onSubmit(v){
+      if(!v.name){ alert('请填写配偶姓名'); return false; }
+      const payload = { name:v.name, gender:v.gender, birthYear:v.birthYear, note:v.note, status:v.status };
+      if(state.admin){
+        makeSpouse(p.id, payload); save().catch(()=>{}); closeForm(); render(); renderDrawer(); toast('已添加配偶：'+v.name);
+      }else{
+        if(!v.submitter){ alert('请填写你的姓名'); return false; }
+        subs.push({ id:'s'+Date.now(), type:'spouse', personId:p.id, context:p.name,
+          submitter:v.submitter, payload:payload, status:'pending',
+          createdAt:new Date().toISOString() });
+        try { await saveSubs(); } catch(e) {
+          subs = subs.filter(x=>knownSubs.has(x.id) || x.status!=='pending');
+          alert('提交失败：'+e.message); return false;
+        }
+        closeForm(); toast('已提交，等待管理员审核');
+      }
+    }
+  });
+}
+
+function switchParents(p){
+  const fields = [
+    {key:'father', label:'父亲姓名'},
+    {key:'fatherYear', label:'父亲出生年'},
+    {key:'mother', label:'母亲姓名'},
+    {key:'motherYear', label:'母亲出生年'}
+  ];
+  if(!state.admin) fields.push({key:'submitter', label:'你的姓名（便于核对）', required:true});
+
+  openForm({
+    title:'补全父母',
+    desc:'为「'+esc(p.name)+'」补一对父母，会新建一段婚姻分支。若他/她已有父母则不会重复创建。',
+    fields:fields,
+    async onSubmit(v){
+      if(!v.father && !v.mother){ alert('父母至少填一位'); return false; }
+      const payload = { father:v.father, fatherYear:v.fatherYear, mother:v.mother, motherYear:v.motherYear };
+      if(state.admin){
+        makeParents(p.id, payload); save().catch(()=>{}); closeForm(); render(); renderDrawer(); toast('已补全父母');
+      }else{
+        if(!v.submitter){ alert('请填写你的姓名'); return false; }
+        subs.push({ id:'s'+Date.now(), type:'parents', personId:p.id, context:p.name,
+          submitter:v.submitter, payload:payload, status:'pending',
+          createdAt:new Date().toISOString() });
+        try { await saveSubs(); } catch(e) {
+          subs = subs.filter(x=>knownSubs.has(x.id) || x.status!=='pending');
+          alert('提交失败：'+e.message); return false;
+        }
+        closeForm(); toast('已提交，等待管理员审核');
+      }
+    }
+  });
+}
+
+/* ================= 数据写入 ================= */
+function nextId(pre){
+  const list = pre==='p' ? db.persons : db.unions;
+  let max = 0;
+  const re = new RegExp('^'+pre+'(\\d+)$');
+  list.forEach(o=>{ const m = String(o.id).match(re); if(m) max = Math.max(max, parseInt(m[1],10)); });
+  return pre + String(max+1).padStart(3,'0');
+}
+
+function makeChild(unionId, d){
+  const p = { id:nextId('p'), name:d.name, gender:d.gender||'男', birthYear:d.birthYear||'',
+              deathYear:'', birthPlace:'', note:d.note||'', birthUnionId:unionId };
+  db.persons.push(p);
+  return p;
+}
+function makeSpouse(personId, d){
+  const p = { id:nextId('p'), name:d.name, gender:d.gender||'女', birthYear:d.birthYear||'',
+              deathYear:'', birthPlace:'', note:d.note||'', birthUnionId:'' };
+  db.persons.push(p);
+  const order = unionsOf(personId).length + 1;
+  db.unions.push({ id:nextId('u'), partnerIds:[personId, p.id], order:order, status:d.status||'婚姻' });
+  return p;
+}
+function makeParents(personId, d){
+  const p = getPerson(personId);
+  if(!p || p.birthUnionId) throw new Error('人物不存在或已有父母');
+  const f = { id:nextId('p'), name:d.father||'（父）', gender:'男', birthYear:d.fatherYear||'',
+              deathYear:'', birthPlace:'', note:'', birthUnionId:'' };
+  const m = { id:nextId('p'), name:d.mother||'（母）', gender:'女', birthYear:d.motherYear||'',
+              deathYear:'', birthPlace:'', note:'', birthUnionId:'' };
+  db.persons.push(f);
+  m.id = nextId('p');
+  db.persons.push(m);
+  const u = { id:nextId('u'), partnerIds:[f.id, m.id], order:1, status:'婚姻' };
+  db.unions.push(u);
+  if(p) p.birthUnionId = u.id;
+  return u;
+}
+
+/* ================= 审核 ================= */
+function openReview(){
+  const pend = subs.filter(s=>s.status==='pending');
+  let h = '<div class="head"><button class="close" id="rClose">×</button>'
+        + '<div class="name" style="font-size:17px">待审核</div>'
+        + '<div class="meta">共 '+pend.length+' 条，通过后立即并入正式谱系</div></div><div class="body">';
+  if(!pend.length) h += '<div class="note">暂时没有待审核的提交。</div>';
+  pend.forEach(s=>{
+    const typeName = {child:'新增子女', spouse:'新增配偶', parents:'补全父母', note:'资料修正'}[s.type] || s.type;
+    h += '<div class="sub"><div class="t"><b>'+esc(typeName)+' · '+esc(s.payload.name||s.payload.content||'')+'</b>'
+       + '<span style="color:#9b9081;font-size:11px">'+esc((s.createdAt||'').slice(0,10))+'</span></div>'
+       + '<div class="d">提交人：'+esc(s.submitter||'—')+(s.context?'<br>挂靠：'+esc(s.context):'')
+       + (s.payload.birthYear?'<br>出生年：'+esc(s.payload.birthYear):'')
+       + (s.payload.status?'<br>关系：'+esc(s.payload.status):'')
+       + (s.type==='parents'?'<br>父亲：'+esc(s.payload.father||'未填')+' '+esc(s.payload.fatherYear||'')
+           +'<br>母亲：'+esc(s.payload.mother||'未填')+' '+esc(s.payload.motherYear||''):'')
+       + (s.payload.content?'<br>说明：'+esc(s.payload.content):'')+'</div>'
+       + '<div class="ops"><button class="btn small primary" data-ok="'+s.id+'">通过</button>'
+       + '<button class="btn small" data-no="'+s.id+'">退回</button></div></div>';
+  });
+  h += '</div>';
+  drawer.innerHTML = h;
+  drawer.classList.add('on');
+  drawer.querySelector('#rClose').onclick = ()=>{ state.selected=null; drawer.classList.remove('on'); };
+  drawer.querySelectorAll('[data-ok]').forEach(b=>{
+    b.onclick = ()=>{ approve(b.getAttribute('data-ok')); };
+  });
+  drawer.querySelectorAll('[data-no]').forEach(b=>{
+    b.onclick = async ()=>{
+      const s = subs.find(x=>x.id===b.getAttribute('data-no'));
+      if(s){
+        s.status='rejected';
+        try { await saveSubs(); } catch(e){ s.status='pending'; alert('退回失败：'+e.message); }
+      }
+      openReview();
+    };
+  });
+}
+
+let reviewing = false;
+async function approve(id){
+  if(reviewing) return;
+  const s = subs.find(x=>x.id===id);
+  if(!s || s.status!=='pending') return;
+  reviewing = true;
+  const before = JSON.stringify(db);
+  try{
+    if(s.type==='child'){
+      if(!getUnion(s.unionId)) throw new Error('婚姻节点不存在');
+      makeChild(s.unionId,s.payload);
+    } else if(s.type==='spouse'){
+      if(!getPerson(s.personId)) throw new Error('人物不存在');
+      makeSpouse(s.personId,s.payload);
+    } else if(s.type==='parents') makeParents(s.personId,s.payload);
+    // Notes are reviewed manually in the person editor.
+    await save(cloudEnabled ? id : null);
+    s.status='approved'; s.reviewedAt=new Date().toISOString();
+    if(cloudEnabled) knownSubs.set(id,'approved'); else await saveSubs();
+    render(); openReview(); toast('已通过');
+  }catch(e){
+    db=JSON.parse(before);
+    alert('审核失败：'+e.message);
+  }finally{ reviewing=false; }
+}
+
+/* ================= 导入导出 ================= */
+function exportJson(){
+  const data = Object.assign({}, db, { exportedAt:new Date().toISOString() });
+  download(JSON.stringify(data, null, 2), '族谱-'+new Date().toISOString().slice(0,10)+'.json');
+}
+function download(text, filename){
+  const blob = new Blob([text], {type:'application/json;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 3000);
+  toast('已导出 '+filename);
+}
+function importJson(){
+  const inp = document.createElement('input');
+  inp.type='file'; inp.accept='.json,application/json';
+  inp.onchange = ()=>{
+    const f = inp.files[0]; if(!f) return;
+    const fr = new FileReader();
+    fr.onload = ()=>{
+      try{
+        const d = JSON.parse(fr.result);
+        if(d.persons) d.persons = d.persons.map(p=>('birth_union_id' in p || 'birth_year' in p)?fromPerson(p):p);
+        if(d.unions) d.unions = d.unions.map(u=>('partner_ids' in u)?fromUnion(u):u);
+        if(!d.persons || !d.unions) throw new Error('文件格式不对');
+        const map = new Map(db.persons.map(p=>[p.id,p]));
+        d.persons.forEach(p=>{
+          if(map.has(p.id)) Object.assign(map.get(p.id), p);
+          else db.persons.push(p);
+        });
+        const um = new Map(db.unions.map(u=>[u.id,u]));
+        d.unions.forEach(u=>{
+          if(um.has(u.id)) Object.assign(um.get(u.id), u);
+          else db.unions.push(u);
+        });
+        if(d.title) db.title = d.title;
+        if(d.settings){
+          const l=Number(d.settings.depth_left||d.settings.depthLeft);
+          const r=Number(d.settings.depth_right||d.settings.depthRight);
+          if(l>=1 && l<=4){ state.depthL=l; db.settings.depthLeft=l; }
+          if(r>=2 && r<=5){ state.depthR=r; db.settings.depthRight=r; }
+          const a=d.settings.anchor_person_id||d.settings.anchorPersonId;
+          if(a && getPerson(a)){ state.anchorId=a; db.settings.anchorPersonId=a; }
+        }
+        save().catch(()=>{}); render(); refreshTitle();
+        toast('已合并 '+d.persons.length+' 位人物');
+      }catch(e){ alert('导入失败：'+e.message); }
+    };
+    fr.readAsText(f, 'utf-8');
+  };
+  inp.click();
+}
+
+/* ================= 弹窗 ================= */
+const maskEl = document.getElementById('mask');
+function closeForm(){
+  maskEl.classList.remove('on');
+  maskEl.querySelector('.fields').innerHTML='';
+  maskEl.querySelector('.desc').innerHTML='';
+  maskEl.querySelector('.desc').style.color='';
+}
+document.getElementById('mCancel').onclick = closeForm;
+maskEl.addEventListener('click', e=>{ if(e.target===maskEl) closeForm(); });
+
+function openForm(opts){
+  maskEl.querySelector('h3').textContent = opts.title || '';
+  const desc = maskEl.querySelector('.desc');
+  desc.innerHTML = opts.desc || '';
+  desc.style.color = '';
+  const body = maskEl.querySelector('.fields');
+  body.innerHTML = (opts.fields||[]).map(f=>{
+    const req = f.required ? '<i>*</i>' : '';
+    if(f.type==='select'){
+      return '<label>'+f.label+req+'<select data-k="'+f.key+'">'
+        + (f.options||[]).map(o=>'<option value="'+o.v+'"'+(o.v===f.value?' selected':'')+'>'+o.t+'</option>').join('')
+        + '</select></label>';
+    }
+    if(f.type==='textarea'){
+      return '<label>'+f.label+req+'<textarea data-k="'+f.key+'" rows="3">'+esc(f.value||'')+'</textarea></label>';
+    }
+    return '<label>'+f.label+req+'<input '+(f.readonly?'readonly ':'')+'data-k="'+f.key+'" type="'+(f.type||'text')+'" value="'+esc(f.value||'')+'" placeholder="'+esc(f.ph||'')+'"></label>';
+  }).join('');
+  maskEl.querySelector('.foot .primary').textContent = '确定';
+  maskEl.querySelector('.foot .primary').onclick = async ()=>{
+    const res = {};
+    body.querySelectorAll('[data-k]').forEach(el=>{ res[el.getAttribute('data-k')] = el.value.trim(); });
+    const button = maskEl.querySelector('.foot .primary');
+    if(button.disabled) return;
+    button.disabled = true;
+    let r;
+    try { r = await opts.onSubmit(res); }
+    catch(e){ alert(e.message); return; }
+    finally { button.disabled = false; }
+    if(r!==false) closeForm();
+  };
+  maskEl.classList.add('on');
+  const first = body.querySelector('input,select,textarea');
+  if(first) setTimeout(()=>first.focus(), 60);
+}
+
+/* ================= 提示 ================= */
+let toastTimer = null;
+function toast(msg){
+  let el = document.getElementById('toast');
+  if(!el){
+    el = document.createElement('div');
+    el.id = 'toast';
+    el.style.cssText = 'position:fixed;left:50%;bottom:34px;transform:translateX(-50%) translateY(8px);'
+      + 'background:rgba(50,40,28,.92);color:#fdf8ee;font-size:12.5px;padding:9px 16px;border-radius:3px;'
+      + 'z-index:99;opacity:0;transition:.25s;pointer-events:none;letter-spacing:.03em';
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  requestAnimationFrame(()=>{ el.style.opacity='1'; el.style.transform='translateX(-50%) translateY(0)'; });
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>{ el.style.opacity='0'; el.style.transform='translateX(-50%) translateY(8px)'; }, 2100);
+}
+
+/* ================= 搜索 ================= */
+const qEl = document.getElementById('q');
+const resEl = document.getElementById('results');
+
+qEl.addEventListener('input', ()=>{
+  const q = qEl.value.trim();
+  if(!q){ resEl.classList.remove('on'); return; }
+  const hits = db.persons.filter(p=>(p.name||'').indexOf(q)>=0 || (p.birthPlace||'').indexOf(q)>=0).slice(0,12);
+  if(!hits.length){ resEl.innerHTML = '<div class="empty">没有找到「'+esc(q)+'」</div>'; resEl.classList.add('on'); return; }
+  resEl.innerHTML = hits.map(p=>{
+    const rel = relationshipHint(p);
+    return '<div data-id="'+p.id+'"><em style="font-style:normal">'+esc(p.name)+'</em>'
+      + '<span>'+esc(rel)+'</span></div>';
+  }).join('');
+  resEl.classList.add('on');
+  resEl.querySelectorAll('[data-id]').forEach(el=>{
+    el.addEventListener('click', ()=>{
+      const id = el.getAttribute('data-id');
+      resEl.classList.remove('on'); qEl.value='';
+      state.highlight = id;
+      render(); centerOn(id); select(id);
+    });
+  });
+});
+document.addEventListener('click', e=>{
+  if(!e.target.closest('.searchwrap')) resEl.classList.remove('on');
+});
+
+function relationshipHint(p){
+  const bits = [];
+  if(p.gender) bits.push(p.gender);
+  if(p.birthYear) bits.push(p.birthYear+'年生');
+  const ps = parentsOf(p);
+  if(ps.length) bits.push('父/母：'+ps.map(x=>x.name).join('、'));
+  return bits.join(' · ');
+}
+
+/* ================= 顶栏 ================= */
+function refreshTitle(){
+  document.getElementById('siteTitle').textContent = db.title || '族谱';
+  document.title = (db.title||'族谱') + ' · 中心人物横向图';
+  const m = document.getElementById('mode');
+  if(m) m.textContent = (cloudEnabled?'云端存储':'本地存储') + (state.admin ? ' · 管理' : '');
+}
+
+function renderActions(){
+  const box = document.getElementById('actions');
+  const pend = subs.filter(s=>s.status==='pending').length;
+  if(state.admin){
+    box.innerHTML =
+      '<button class="btn" data-a="review">待审核'+(pend?'<span class="n">'+pend+'</span>':'')+'</button>'
+    + '<button class="btn" data-a="import">导入</button>'
+    + '<button class="btn" data-a="export">导出</button>'
+    + '<button class="btn" data-a="settings">设置</button>';
+  }else{
+    box.innerHTML = '<button class="btn" data-a="howto">怎么填</button>';
+  }
+  if(cloudEnabled) box.insertAdjacentHTML('beforeend','<button class="btn" data-a="login">'+(state.admin?'退出登录':'管理员登录')+'</button>');
+  box.querySelectorAll('[data-a]').forEach(b=>{
+    b.onclick = ()=>{
+      const a = b.getAttribute('data-a');
+      if(a==='login') cloudLogin().catch(e=>alert(e.message));
+      if(a==='review') openReview();
+      if(a==='import') importJson();
+      if(a==='export') exportJson();
+      if(a==='settings') openSettings();
+      if(a==='howto') openHowto();
+    };
+  });
+}
+
+function openHowto(){
+  maskEl.querySelector('h3').textContent = '怎么补充亲属';
+  maskEl.querySelector('.desc').innerHTML =
+    '1. 在图上或搜索框里找到「父母中的一位」。<br>'
+  + '2. 点击卡片，在弹出的面板里选「新增子女」。<br>'
+  + '3. 若这位长辈有多段婚姻，先选是哪一段婚姻所出。<br>'
+  + '4. 填写姓名、性别、出生年，提交。<br><br>'
+  + '提交后会进入待审核，管理员核对通过才会上图。<br>'
+  + '删除人物、更换中心人物由管理员操作。';
+  maskEl.querySelector('.fields').innerHTML = '';
+  maskEl.querySelector('.foot .primary').textContent = '知道了';
+  maskEl.querySelector('.foot .primary').onclick = closeForm;
+  maskEl.classList.add('on');
+}
+
+function openSettings(){
+  openForm({
+    title:'谱系设置', desc:'中心人物决定图的锚点：向左为长辈，向右为晚辈。',
+    fields:[
+      {key:'title', label:'谱名', value:db.title||''},
+      {key:'depthLeft', label:'向左显示代数', type:'select', value:String(state.depthL),
+        options:[{v:'1',t:'1 代'},{v:'2',t:'2 代'},{v:'3',t:'3 代'},{v:'4',t:'4 代'}]},
+      {key:'depthRight', label:'向右显示代数', type:'select', value:String(state.depthR),
+        options:[{v:'2',t:'2 代'},{v:'3',t:'3 代'},{v:'4',t:'4 代'},{v:'5',t:'5 代'}]},
+      {key:'anchor', label:'中心人物 ID', value:state.anchorId, readonly:true}
+    ],
+    async onSubmit(v){
+      db.title = v.title || '族谱';
+      state.depthL = parseInt(v.depthLeft,10) || 2;
+      state.depthR = parseInt(v.depthRight,10) || 3;
+      db.settings.depthLeft = state.depthL;
+      db.settings.depthRight = state.depthR;
+      save().catch(()=>{}); refreshTitle(); render(); fitAll();
+    }
+  });
+}
+
+/* ================= 管理模式 ================= */
+function tryAdmin(){
+  if(cloudEnabled) return state.admin;
+  const key = new URLSearchParams(location.search).get('admin');
+  if(!key) return false;
+  if(key === String(db.settings.adminKey||'')){ state.admin = true; return true; }
+  alert('管理口令不正确，进入浏览模式。');
+  return false;
+}
+
+/* ================= 启动 ================= */
+function boot(){
+  const anchor = getPerson(state.anchorId) ? state.anchorId
+               : (db.persons[0] ? db.persons[0].id : '');
+  state.anchorId = anchor;
+
+  if(!cloudEnabled && !tryAdmin()){
+    state.admin = false;
+  }
+  refreshTitle();
+  renderActions();
+  render();
+
+  // 初始视角：以中心人物为锚展开，左下角 ⤢ 可看全谱
+  setTimeout(()=>{ centerOn(state.anchorId, 0, 0.88); }, 40);
+
+  document.querySelectorAll('[data-z]').forEach(b=>{
+    b.onclick = ()=>{
+      const z = b.getAttribute('data-z');
+      if(z==='in') zoomBy(1.25);
+      if(z==='out') zoomBy(0.8);
+      if(z==='fit') fitAll();
+      if(z==='home') centerOn(state.anchorId);
+    };
+  });
+
+  // 点击空白处收起详情
+  svgEl.addEventListener('click', e=>{
+    if(!e.target.closest('.card')){ drawer.classList.remove('on'); }
+  });
+
+  // 快捷键
+  document.addEventListener('keydown', e=>{
+    if(e.key==='Escape'){ closeForm(); drawer.classList.remove('on'); }
+    if(e.key==='/' && document.activeElement!==qEl){ e.preventDefault(); qEl.focus(); }
+  });
+
+  // 后台入口（长按标题 1.2 秒唤起口令框）
+  const brand = document.querySelector('.brand h1');
+  let timer = null;
+  brand.addEventListener('mousedown', ()=>{ timer = setTimeout(promptAdmin, 1200); });
+  brand.addEventListener('mouseup', ()=>{ clearTimeout(timer); });
+  brand.addEventListener('mouseleave', ()=>{ clearTimeout(timer); });
+  brand.addEventListener('touchstart', ()=>{ timer = setTimeout(promptAdmin, 1200); }, {passive:true});
+  brand.addEventListener('touchend', ()=>{ clearTimeout(timer); });
+}
+
+function promptAdmin(){
+  if(cloudEnabled){ cloudLogin().catch(e=>alert(e.message)); return; }
+  if(state.admin){ toast('当前已是管理模式'); return; }
+  openForm({
+    title:'管理入口', desc:'输入管理口令后可删除人物、设置中心人物、审核提交。',
+    fields:[{key:'k', label:'管理口令', value:''}],
+    async onSubmit(v){
+      if(v.k === String(db.settings.adminKey||'')){
+        state.admin = true; renderActions(); refreshTitle(); render(); renderDrawer();
+        toast('已进入管理模式');
+      }else{
+        alert('口令不正确');
+        return false;
+      }
+    }
+  });
+}
+
+window.addEventListener('resize', ()=>{ /* 保持当前视图 */ });
+
+if(cloudEnabled){
+  initCloud().then(boot).catch(e=>{
+    document.getElementById('mode').textContent='云端连接失败';
+    alert('云端加载失败，请检查配置和数据库：'+e.message);
+  });
+} else boot();
+
+})();
+</script>
+</body>
+</html>
