@@ -78,7 +78,13 @@ button{font-family:inherit;cursor:pointer}
 #canvas:active{cursor:grabbing}
 .card{cursor:pointer}
 .card rect{fill:var(--card);stroke:#d8ccb4;stroke-width:1.2;rx:2}
+.card.male rect{fill:#e6f0f8}
+.card.female rect{fill:#fae8ec}
+.card.spouse.male rect{fill:#edf4fa}
+.card.spouse.female rect{fill:#fceef1}
 .card:hover rect{stroke:#ab9571;fill:#fff}
+.card.male:hover rect{fill:#dce9f5;stroke:#7c9cb8}
+.card.female:hover rect{fill:#f7dce2;stroke:#b87c86}
 .card.center rect{stroke:var(--gold);stroke-width:2;filter:url(#soft)}
 .card.center .nm{fill:#5c451b}
 .card.sel rect{stroke:var(--accent);stroke-width:2}
@@ -87,7 +93,7 @@ button{font-family:inherit;cursor:pointer}
 .card .sub{font-size:10.5px;fill:#94897a}
 .card .dot.m{fill:var(--male)}
 .card .dot.f{fill:var(--female)}
-.card.spouse rect{stroke-dasharray:none;fill:#fdfaf2}
+.card.spouse rect{stroke-dasharray:none}
 .crown{fill:var(--gold)}
 .badge{cursor:pointer}
 .badge circle{fill:#fffdf7;stroke:#c6b291;stroke-width:1}
@@ -834,8 +840,8 @@ document.getElementById('photoViewer').addEventListener('click',function(e){if(e
 /* ================= 配置 ================= */
 /* 填入后自动切换到云端模式；留空则用浏览器本地存储 */
 const CONFIG = {
-  SUPABASE_URL: 'https://krclmnolvwafnkphhehh.supabase.co',
-  SUPABASE_ANON_KEY: 'sb_publishable_07WhOFXKRvHoOFXrM_reog_z_oTCvZn'
+  SUPABASE_URL: '',
+  SUPABASE_ANON_KEY: ''
 };
 
 /* ================= 常量 ================= */
@@ -1141,12 +1147,19 @@ async function cloudLogin(){
     if(confirm('退出当前账号？')){ checked(await client.auth.signOut()); location.reload(); }
     return;
   }
-  const email = prompt('输入管理员邮箱以接收登录链接');
-  if(!email) return;
-  try{
-    checked(await client.auth.signInWithOtp({email:email.trim(),options:{emailRedirectTo:location.origin+location.pathname}}));
-    alert('登录链接已发送，请检查邮箱。');
-  }catch(e){ alert('登录失败：'+e.message); }
+  openForm({
+    title:'管理员登录',
+    desc:'请输入数据库管理员邮箱和密码进行登录。',
+    fields:[
+      {key:'email', label:'管理员账号（邮箱）', type:'email', ph:'例如 admin@example.com', required:true},
+      {key:'password', label:'密码', type:'password', ph:'请输入密码', required:true}
+    ],
+    async onSubmit(v){
+      if(!v.email || !v.password){ alert('请填写账号和密码'); return false; }
+      checked(await client.auth.signInWithPassword({email:v.email, password:v.password}));
+      location.reload();
+    }
+  });
 }
 
 function save(approvedId=null){
@@ -1408,7 +1421,7 @@ function render(){
 
   const drawCard = (c, isSpouse)=>{
     const p = c.p;
-    const cls = ['card'];
+    const cls = ['card', p.gender === '女' ? 'female' : 'male'];
     if(isSpouse) cls.push('spouse');
     if(p.id===state.anchorId) cls.push('center');
     if(p.id===state.selected) cls.push('sel');
@@ -1781,7 +1794,7 @@ function switchParents(p){
       if(!v.father && !v.mother){ alert('父母至少填一位'); return false; }
       const payload = { father:v.father, fatherYear:v.fatherYear, mother:v.mother, motherYear:v.motherYear };
       if(state.admin){
-        makeParents(p.id, payload); save().catch(()=>{}); closeForm(); render(); renderDrawer(); toast('已补全父母');
+        makeParents(p.id, payload); save().catch(()=>{}); closeForm(); render(); renderDrawer(); fitAll(300); toast('已补全父母');
       }else{
         if(!v.submitter){ alert('请填写你的姓名'); return false; }
         subs.push({ id:'s'+Date.now(), type:'parents', personId:p.id, context:p.name,
@@ -1825,14 +1838,32 @@ function makeParents(personId, d){
   if(!p || p.birthUnionId) throw new Error('人物不存在或已有父母');
   const f = { id:nextId('p'), name:d.father||'（父）', gender:'男', birthYear:d.fatherYear||'',
               deathYear:'', birthPlace:'', note:'', birthUnionId:'' };
+  db.persons.push(f);
   const m = { id:nextId('p'), name:d.mother||'（母）', gender:'女', birthYear:d.motherYear||'',
               deathYear:'', birthPlace:'', note:'', birthUnionId:'' };
-  db.persons.push(f);
-  m.id = nextId('p');
   db.persons.push(m);
   const u = { id:nextId('u'), partnerIds:[f.id, m.id], order:1, status:'婚姻' };
   db.unions.push(u);
-  if(p) p.birthUnionId = u.id;
+  p.birthUnionId = u.id;
+
+  // 若当前锚点到该节点的向上距离已触及 depthL，自动放宽一级以便新父母显示
+  let depthNeeded = 0, cur = getPerson(state.anchorId), guard = 0;
+  const visited = new Set(cur ? [cur.id] : []);
+  while(cur && cur.birthUnionId && guard++ < 50){
+    if(cur.id === p.id){ depthNeeded += 1; break; }
+    const pu = getUnion(cur.birthUnionId);
+    const parent = pu && pu.partnerIds.map(getPerson).find(Boolean);
+    if(!parent || visited.has(parent.id)) break;
+    visited.add(parent.id);
+    cur = parent;
+    depthNeeded += 1;
+  }
+  if(depthNeeded > state.depthL){
+    state.depthL = Math.min(6, depthNeeded);
+    db.settings.depthLeft = state.depthL;
+  }
+  state.collapsed.delete(f.id);
+  state.collapsed.delete(m.id);
   return u;
 }
 
@@ -1894,7 +1925,7 @@ async function approve(id){
     await save(cloudEnabled ? id : null);
     s.status='approved'; s.reviewedAt=new Date().toISOString();
     if(cloudEnabled) knownSubs.set(id,'approved'); else await saveSubs();
-    render(); openReview(); toast('已通过');
+    render(); if(s.type==='parents') fitAll(300); openReview(); toast('已通过');
   }catch(e){
     db=JSON.parse(before);
     alert('审核失败：'+e.message);
