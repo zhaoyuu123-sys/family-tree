@@ -840,8 +840,8 @@ document.getElementById('photoViewer').addEventListener('click',function(e){if(e
 /* ================= 配置 ================= */
 /* 填入后自动切换到云端模式；留空则用浏览器本地存储 */
 const CONFIG = {
-  SUPABASE_URL: 'https://krclmnolvwafnkphhehh.supabase.co',
-  SUPABASE_ANON_KEY: 'sb_publishable_07WhOFXKRvHoOFXrM_reog_z_oTCvZn'
+  SUPABASE_URL: '',
+  SUPABASE_ANON_KEY: ''
 };
 
 /* ================= 常量 ================= */
@@ -1175,11 +1175,12 @@ function saveSubs(){
 const state = {
   admin: false,
   anchorId: db.settings.anchorPersonId,
-  depthL: db.settings.depthLeft || 10,
-  depthR: db.settings.depthRight || 10,
+  depthL: db.settings.depthLeft || 2,
+  depthR: db.settings.depthRight || 3,
   collapsed: new Set(),
   expanded: new Set(),
   defaultOpen: new Set(),
+  showAll: false,
   selected: null,
   highlight: null,
   cardIndex: new Map(),
@@ -1235,6 +1236,7 @@ function computeDefaultOpen(){
 }
 function isOpen(p){
   if(state.collapsed.has(p.id)) return false;
+  if(state.showAll) return true;
   if(state.expanded.has(p.id)) return true;
   return state.defaultOpen.has(p.id);
 }
@@ -1242,11 +1244,14 @@ function isOpen(p){
 /* ================= 布局 ================= */
 function findRoot(){
   let cur = getPerson(state.anchorId), top = cur, up = 0;
-  while(up < state.depthL){
+  const maxUp = state.showAll ? 999 : state.depthL;
+  const seen = new Set(cur ? [cur.id] : []);
+  while(up < maxUp){
     const u = getUnion(cur.birthUnionId);
     if(!u) break;
     const ps = u.partnerIds.map(getPerson).filter(Boolean);
-    if(!ps.length) break;
+    if(!ps.length || seen.has(ps[0].id)) break;
+    seen.add(ps[0].id);
     top = ps[0]; cur = top; up++;
   }
   return { p: top, up: up };
@@ -1258,7 +1263,7 @@ function buildBlock(p, gen, seen){
   seen.add(p.id);
 
   const open = isOpen(p);
-  const canDown = gen < state.depthR;
+  const canDown = state.showAll || gen < state.depthR;
 
   node.items = unionsOf(p.id).map(u=>{
     const partner = otherPartner(u,p.id);
@@ -2099,19 +2104,31 @@ function refreshTitle(){
 function renderActions(){
   const box = document.getElementById('actions');
   const pend = subs.filter(s=>s.status==='pending').length;
+  const expandBtn = '<button class="btn" data-a="toggle-all">'+(state.showAll?'恢复默认':'全部展开')+'</button>';
   if(state.admin){
     box.innerHTML =
-      '<button class="btn" data-a="review">待审核'+(pend?'<span class="n">'+pend+'</span>':'')+'</button>'
+      expandBtn
+    + '<button class="btn" data-a="review">待审核'+(pend?'<span class="n">'+pend+'</span>':'')+'</button>'
     + '<button class="btn" data-a="import">导入</button>'
     + '<button class="btn" data-a="export">导出</button>'
     + '<button class="btn" data-a="settings">设置</button>';
   }else{
-    box.innerHTML = '<button class="btn" data-a="howto">怎么填</button>';
+    box.innerHTML = expandBtn + '<button class="btn" data-a="howto">怎么填</button>';
   }
   if(cloudEnabled) box.insertAdjacentHTML('beforeend','<button class="btn" data-a="login">'+(state.admin?'退出登录':'管理员登录')+'</button>');
   box.querySelectorAll('[data-a]').forEach(b=>{
     b.onclick = ()=>{
       const a = b.getAttribute('data-a');
+      if(a==='toggle-all'){
+        state.showAll = !state.showAll;
+        state.collapsed.clear();
+        state.expanded.clear();
+        renderActions();
+        render();
+        if(state.showAll) fitAll(350);
+        else centerOn(state.anchorId, 350, 0.88, mobileQuery.matches?0.44:0.5);
+        toast(state.showAll ? '已展开全部支系' : '已恢复默认代数折叠');
+      }
       if(a==='login') cloudLogin().catch(e=>alert(e.message));
       if(a==='review') openReview();
       if(a==='import') importJson();
